@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#05050f">
+  <title>Сапёр</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: #05050f;
+      --card: #0d0d24;
+      --accent: #00d4ff;
+      --accent2: #b47cff;
+      --line: #22224a;
+      --cell: #14143a;
+      --cell-open: #0a0a1f;
+      --ok: #35d07f;
+      --danger: #ff4d6d;
+      --muted: #9aa0aa;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { height: 100%; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 12px;
+      padding: max(12px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom));
+      background: radial-gradient(1200px 600px at 50% -10%, #0c1230 0%, var(--bg) 55%);
+      color: #fff;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 28px;
+      letter-spacing: 3px;
+      color: var(--accent);
+      text-shadow: 0 0 14px #00d4ff88;
+    }
+
+    .hud {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: min(100%, 440px);
+      padding: 8px 12px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+    }
+
+    .stat {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+      font-size: 16px;
+      min-width: 76px;
+    }
+    .stat:first-child { justify-content: flex-start; }
+    .stat:last-child  { justify-content: flex-end; }
+    .ico { font-size: 16px; opacity: .9; }
+
+    .icon-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: #101030;
+      color: #fff;
+      font-size: 20px;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: transform .08s ease, background .15s;
+    }
+    .icon-btn:active { transform: scale(.94); background: #16163f; }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(var(--size, 8), minmax(0, 1fr));
+      gap: 4px;
+      width: min(100%, 440px);
+      aspect-ratio: 1 / 1;
+      padding: 10px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      box-shadow: 0 0 30px rgba(0, 212, 255, .08);
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    @supports (height: 100dvh) {
+      .board { width: min(100%, 440px, calc(100dvh - 280px)); }
+    }
+
+    .cell {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border: none;
+      border-radius: 6px;
+      background: linear-gradient(180deg, #1b1b45, #12122f);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 1px 0 rgba(0,0,0,.4);
+      color: #fff;
+      font: inherit;
+      font-weight: 700;
+      font-size: var(--cell-font, 18px);
+      line-height: 1;
+      cursor: pointer;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform .08s ease, background .15s;
+      padding: 0;
+    }
+    .cell:active { transform: scale(.95); }
+
+    .cell.revealed {
+      background: var(--cell-open);
+      box-shadow: inset 0 0 0 1px var(--line);
+      cursor: default;
+      transform: none;
+    }
+
+    .cell.flagged {
+      background: linear-gradient(180deg, #2a1b45, #1a1230);
+    }
+    .cell.wrong {
+      background: linear-gradient(180deg, #3a1420, #220c14);
+    }
+
+    .cell.mine {
+      background: #2a0f1f;
+    }
+    .cell.boom {
+      background: #ff2d55;
+      box-shadow: 0 0 18px rgba(255, 45, 85, .65);
+    }
+
+    .cell.n1 { color: #4ea8ff; }
+    .cell.n2 { color: #35d07f; }
+    .cell.n3 { color: #ff5c7a; }
+    .cell.n4 { color: #b47cff; }
+    .cell.n5 { color: #ffb04d; }
+    .cell.n6 { color: #35d0ba; }
+    .cell.n7 { color: #e6e6e6; }
+    .cell.n8 { color: #9aa0aa; }
+
+    .status {
+      min-height: 20px;
+      font-size: 14px;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .flag-toggle {
+      width: min(100%, 440px);
+      padding: 12px;
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      background: #101030;
+      color: #fff;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: background .15s, border-color .15s, box-shadow .15s;
+    }
+    .flag-toggle:active { transform: scale(.98); }
+    .flag-toggle.on {
+      background: linear-gradient(180deg, #2a1b45, #1a1230);
+      border-color: var(--accent2);
+      color: #e6d6ff;
+      box-shadow: 0 0 18px rgba(180, 124, 255, .25);
+    }
+  </style>
+</head>
+<body>
+  <h1>САПЁР</h1>
+
+  <div class="hud">
+    <div class="stat" title="Осталось мин"><span class="ico">💣</span><span id="minesLeft">10</span></div>
+    <button id="restart" class="icon-btn" type="button" aria-label="Новая игра">↻</button>
+    <div class="stat" title="Время"><span class="ico">⏱</span><span id="timer">00:00</span></div>
+  </div>
+
+  <div id="board" class="board"></div>
+
+  <div id="status" class="status">Нажмите на клетку, чтобы начать</div>
+
+  <button id="flagToggle" class="flag-toggle" type="button">🚩 Флаг: выкл</button>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // ---------- Telegram WebApp ----------
+      const tg = window.Telegram?.WebApp;
+      try {
+        if (tg) {
+          tg.ready();
+          tg.expand();
+          tg.setHeaderColor?.('#05050f');
+          tg.setBackgroundColor?.('#05050f');
+          tg.disableVerticalSwipes?.();
+        }
+      } catch (_) {}
+
+      // ---------- Настройки ----------
+      const SIZE = 8;
+      const MINES = 10;
+      const LONG_PRESS_MS = 450;
+
+      // ---------- DOM ----------
+      const boardEl = document.getElementById('board');
+      const minesLeftEl = document.getElementById('minesLeft');
+      const timerEl = document.getElementById('timer');
+      const statusEl = document.getElementById('status');
+      const restartBtn = document.getElementById('restart');
+      const flagToggleBtn = document.getElementById('flagToggle');
+
+      // ---------- Состояние ----------
+      let cells = [];
+      let started = false;
+      let over = false;
+      let won = false;
+      let flagMode = false;
+      let flagsPlaced = 0;
+      let seconds = 0;
+      let timerId = null;
+
+      // ---------- Утилиты ----------
+      const idx = (r, c) =>
+        (r >= 0 && r < SIZE && c >= 0 && c < SIZE) ? cells[r * SIZE + c] : null;
+
+      function forEachNeighbor(r, c, fn) {
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            if (dr === 0 && dc === 0) continue;
+            const rr = r + dr, cc = c + dc;
+            if (rr >= 0 && rr < SIZE && cc >= 0 && cc < SIZE) fn(rr, cc);
+          }
+        }
+      }
+
+      function haptic(kind) {
+        try {
+          const hf = tg?.HapticFeedback;
+          if (hf) {
+            if (kind === 'impact') hf.impactOccurred('light');
+            else if (kind === 'select') hf.selectionChanged();
+            else if (kind === 'success') hf.notificationOccurred('success');
+            else if (kind === 'error') hf.notificationOccurred('error');
+          } else if (navigator.vibrate) {
+            navigator.vibrate(kind === 'error' ? [30, 40, 30] : 10);
+          }
+        } catch (_) {}
+      }
+
+      function formatTime(sec) {
+        const m = String(Math.floor(sec / 60)).padStart(2, '0');
+        const s = String(sec % 60).padStart(2, '0');
+        return `${m}:${s}`;
+      }
+
+      // ---------- Таймер ----------
+      function startTimer() {
+        stopTimer();
+        timerId = setInterval(() => {
+          seconds++;
+          updateHud();
+        }, 1000);
+      }
+      function stopTimer() {
+        if (timerId) { clearInterval(timerId); timerId = null; }
+      }
+
+      // ---------- HUD ----------
+      function updateHud() {
+        minesLeftEl.textContent = String(Math.max(0, MINES - flagsPlaced));
+        timerEl.textContent = formatTime(seconds);
+
+        if (won) statusEl.textContent = `🎉 Победа! Время ${formatTime(seconds)}`;
+        else if (over) statusEl.textContent = '💥 Взрыв! Нажмите ↻ для новой игры';
+        else if (!started) statusEl.textContent = 'Нажмите на клетку, чтобы начать';
+        else statusEl.textContent = 'Долгий тап по клетке — флаг 🚩';
+      }
+
+      // ---------- Инициализация поля ----------
+      function initGame() {
+        stopTimer();
+        started = false;
+        over = false;
+        won = false;
+        flagsPlaced = 0;
+        seconds = 0;
+        longPressed = false;
+        if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+
+        cells = [];
+        boardEl.innerHTML = '';
+        boardEl.style.setProperty('--size', String(SIZE));
+
+        for (let r = 0; r < SIZE; r++) {
+          for (let c = 0; c < SIZE; c++) {
+            const el = document.createElement('button');
+            el.type = 'button';
+            el.className = 'cell';
+            el.dataset.r = String(r);
+            el.dataset.c = String(c);
+            boardEl.appendChild(el);
+            cells.push({ mine: false, num: 0, revealed: false, flagged: false, el });
+          }
+        }
+
+        renderAll();
+        updateHud();
+      }
+
+      // ---------- Расстановка мин после первого клика ----------
+      function placeMines(exR, exC) {
+        const forbidden = new Set();
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            const r = exR + dr, c = exC + dc;
+            if (r >= 0 && r < SIZE && c >= 0 && c < SIZE) forbidden.add(r * SIZE + c);
+          }
+        }
+
+        const pool = [];
+        for (let i = 0; i < SIZE * SIZE; i++) {
+          if (!forbidden.has(i)) pool.push(i);
+        }
+        // Перемешивание Фишера–Йетса
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+        for (let k = 0; k < MINES && k < pool.length; k++) {
+          cells[pool[k]].mine = true;
+        }
+
+        // Подсчёт чисел
+        for (let r = 0; r < SIZE; r++) {
+          for (let c = 0; c < SIZE; c++) {
+            const cell = idx(r, c);
+            if (cell.mine) continue;
+            let n = 0;
+            forEachNeighbor(r, c, (rr, cc) => {
+              if (idx(rr, cc).mine) n++;
+            });
+            cell.num = n;
+          }
+        }
+      }
+
+      // ---------- Рендер ----------
+      function renderCell(r, c) {
+        const cell = idx(r, c);
+        const el = cell.el;
+        el.className = 'cell';
+        el.textContent = '';
+
+        if (cell.revealed) {
+          el.classList.add('revealed');
+          if (cell.mine) {
+            el.classList.add('mine');
+            el.textContent = '💣';
+          } else if (cell.num > 0) {
+            el.classList.add('n' + cell.num);
+            el.textContent = String(cell.num);
+          }
+        } else if (cell.flagged) {
+          if (over && !won && !cell.mine) {
+            el.classList.add('flagged', 'wrong');
+            el.textContent = '❌';
+          } else {
+            el.classList.add('flagged');
+            el.textContent = '🚩';
+          }
+        }
+      }
+
+      function renderAll() {
+        for (let r = 0; r < SIZE; r++) {
+          for (let c = 0; c < SIZE; c++) renderCell(r, c);
+        }
+      }
+
+      // ---------- Действия игрока ----------
+      function toggleFlag(r, c) {
+        const cell = idx(r, c);
+        if (!cell || cell.revealed || over) return;
+
+        if (!cell.flagged && flagsPlaced >= MINES) return;
+
+        cell.flagged = !cell.flagged;
+        flagsPlaced += cell.flagged ? 1 : -1;
+        renderCell(r, c);
+        updateHud();
+        haptic('select');
+      }
+
+      function revealCell(r, c) {
+        const cell = idx(r, c);
+        if (!cell || cell.revealed || cell.flagged || over) return;
+
+        if (!started) {
+          started = true;
+          placeMines(r, c);
+          startTimer();
+          updateHud();
+        }
+
+        if (cell.mine) {
+          cell.revealed = true;
+          gameOver(false, r, c);
+          return;
+        }
+
+        openArea(r, c);
+        renderAll();
+
+        if (checkWin()) {
+          gameOver(true);
+        } else {
+          haptic('impact');
+        }
+      }
+
+      function openArea(sr, sc) {
+        const stack = [[sr, sc]];
+        while (stack.length) {
+          const [r, c] = stack.pop();
+          const cell = idx(r, c);
+          if (!cell || cell.revealed || cell.flagged || cell.mine) continue;
+
+          cell.revealed = true;
+
+          if (cell.num === 0) {
+            forEachNeighbor(r, c, (rr, cc) => {
+              const nb = idx(rr, cc);
+              if (nb && !nb.revealed && !nb.flagged && !nb.mine) {
+                stack.push([rr, cc]);
+              }
+            });
+          }
+        }
+      }
+
+      function checkWin() {
+        let opened = 0;
+        for (const cell of cells) {
+          if (cell.revealed && !cell.mine) opened++;
+        }
+        return opened === SIZE * SIZE - MINES;
+      }
+
+      function gameOver(isWin, boomR, boomC) {
+        over = true;
+        won = isWin;
+        stopTimer();
+
+        if (isWin) {
+          for (const cell of cells) {
+            if (cell.mine) cell.flagged = true;
+          }
+          flagsPlaced = MINES;
+          renderAll();
+          haptic('success');
+        } else {
+          for (const cell of cells) {
+            if (cell.mine && !cell.flagged) cell.revealed = true;
+          }
+          renderAll();
+          if (boomR !== undefined) {
+            const el = idx(boomR, boomC).el;
+            el.classList.add('boom');
+          }
+          haptic('error');
+        }
+
+        updateHud();
+      }
+
+      // ---------- Ввод: клик + долгий тап + правый клик ----------
+      let pressTimer = null;
+      let longPressed = false;
+
+      boardEl.addEventListener('pointerdown', (e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        const el = e.target.closest('.cell');
+        if (!el || over) return;
+
+        longPressed = false;
+        if (pressTimer) clearTimeout(pressTimer);
+
+        pressTimer = setTimeout(() => {
+          longPressed = true;
+          toggleFlag(+el.dataset.r, +el.dataset.c);
+          haptic('impact');
+        }, LONG_PRESS_MS);
+      });
+
+      ['pointerup', 'pointercancel'].forEach(ev => {
+        boardEl.addEventListener(ev, () => {
+          if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+        });
+      });
+
+      boardEl.addEventListener('click', (e) => {
+        const el = e.target.closest('.cell');
+        if (!el) return;
+
+        if (longPressed) { longPressed = false; return; }
+        if (over) return;
+
+        const r = +el.dataset.r, c = +el.dataset.c;
+        if (flagMode) toggleFlag(r, c);
+        else revealCell(r, c);
+      });
+
+      boardEl.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+        const el = e.target.closest('.cell');
+        if (!el || over) return;
+        if (longPressed) return;
+
+        longPressed = true;
+        toggleFlag(+el.dataset.r, +el.dataset.c);
+        haptic('impact');
+      });
+
+      // ---------- Кнопки ----------
+      restartBtn.addEventListener('click', () => {
+        haptic('impact');
+        initGame();
+      });
+
+      flagToggleBtn.addEventListener('click', () => {
+        flagMode = !flagMode;
+        flagToggleBtn.classList.toggle('on', flagMode);
+        flagToggleBtn.textContent = flagMode ? '🚩 Флаг: вкл' : '🚩 Флаг: выкл';
+        haptic('select');
+      });
+
+      // ---------- Адаптивный размер шрифта клеток ----------
+      const ro = new ResizeObserver(() => {
+        const rect = boardEl.getBoundingClientRect();
+        if (rect.width === 0) return;
+        const cs = getComputedStyle(boardEl);
+        const padL = parseFloat(cs.paddingLeft) || 0;
+        const padR = parseFloat(cs.paddingRight) || 0;
+        const gap = parseFloat(cs.gap) || 0;
+        const inner = rect.width - padL - padR - gap * (SIZE - 1);
+        const cellSize = inner / SIZE;
+        boardEl.style.setProperty('--cell-font', `${Math.max(11, cellSize * 0.52)}px`);
+      });
+      ro.observe(boardEl);
+
+      // ---------- Старт ----------
+      initGame();
+    })();
+  </script>
+</body>
+</html>
